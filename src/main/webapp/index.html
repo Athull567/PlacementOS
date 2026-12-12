@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PlacementOS</title>
+<style>body{font:16px/1.5 system-ui;margin:0 auto;max-width:44rem;padding:1rem;color:#172033;background:#f5f7fb}input,button{font:inherit;padding:.5rem;margin:.25rem 0;border:1px solid #bcc5d6;border-radius:6px}input{width:100%;box-sizing:border-box}button{background:#243b8f;color:#fff}article{background:#fff;border-left:4px solid #243b8f;padding:1rem;margin:1rem 0}[hidden]{display:none}</style>
+<h1>PlacementOS</h1><p id="msg" role="status"></p>
+<section id="auth"><form id="login"><h2>Log in</h2><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button>Log in</button></form>
+<form id="register"><h2>Register as a student</h2><input name="name" placeholder="Full name" required><input name="email" type="email" placeholder="Email" required><input name="password" type="password" minlength="8" placeholder="Password" required><input name="phone" placeholder="Phone" required><input name="department" placeholder="Department, e.g. ECE" required><input name="year" type="number" placeholder="Graduation year" required><input name="cgpa" type="number" step="0.01" min="0" max="10" placeholder="CGPA" required><input name="backlogs" type="number" min="0" placeholder="Active backlogs" required><button>Create account</button></form></section>
+<section id="home" hidden><button id="logout">Log out</button><h2>Open drives</h2><div id="list"></div></section>
+<script>
+let csrf='';const $=id=>document.getElementById(id);
+async function api(path,method='GET',body){
+ const r=await fetch('api'+path,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body&&JSON.stringify(body)});
+ const d=await r.json();if(!r.ok){if(r.status===401)show(false);throw Error(d.error)}return d}
+const run=f=>async e=>{e&&e.preventDefault();$('msg').textContent='';try{await f(e)}catch(x){$('msg').textContent=x.message}};
+function show(on){$('auth').hidden=on;$('home').hidden=!on}
+function add(parent,tag,text){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
+async function load(){
+ const drives=await api('/students/drives');show(true);$('list').replaceChildren();
+ if(!drives.length)add($('list'),'p','No open drives yet.');
+ for(const d of drives){const a=add($('list'),'article','');add(a,'h3',d.title+' at '+d.company);add(a,'p',d.description);add(a,'p','Apply by '+d.deadline);
+  if(d.status)add(a,'strong','Status: '+d.status);
+  else if(d.eligible)add(a,'button','Apply').onclick=run(async()=>{await api('/students/drives/'+d.id+'/apply','POST');await load();$('msg').textContent='Application submitted'});
+  else add(a,'p','Not eligible: '+d.reasons.join('. '))}}
+$('login').onsubmit=run(async e=>{csrf=(await api('/auth/login','POST',Object.fromEntries(new FormData(e.target)))).csrf;await load()});
+$('register').onsubmit=run(async e=>{await api('/auth/register','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();$('msg').textContent='Account created. Log in above.'});
+$('logout').onclick=run(async()=>{await api('/auth/logout','POST');csrf='';show(false)});
+api('/auth/me').then(d=>{csrf=d.csrf;return load()}).catch(()=>{});
+</script></html>
